@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KirimLink — Stellar payment links for Indonesian freelancers</title>
+<meta name="description" content="Create a payment link, share it with a foreign client, get paid on Stellar in ~5 seconds. Verified live on-chain. Stellar Hacks: Full Orbit entry (testnet).">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Kirim<span>Link</span></div>
+  <div class="net-badge" title="All payments run on Stellar testnet">Stellar <strong>testnet</strong></div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Invoice a foreign client.<br>Get paid in ~5 seconds.</h1>
+    <p class="sub">KirimLink turns a Stellar address into a shareable payment link with a QR code.
+    Your client pays, the page verifies the payment live on-chain, and both sides get a receipt with the transaction hash.
+    Built for Indonesian freelancers and creators who wait days and lose percent after percent to transfer fees.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#create">Create a payment link</a>
+      <button class="btn ghost" id="demoInvoiceBtn" type="button">Try a demo invoice</button>
+    </div>
+  </section>
+
+  <!-- ============ PAY VIEW (shown when URL carries an invoice) ============ -->
+  <section id="payView" class="card hidden" aria-live="polite">
+    <h2>Payment request</h2>
+    <div class="invoice-head">
+      <div>
+        <div class="amount" id="payAmount">—</div>
+        <div class="amount-usd" id="payAmountUsd"></div>
+      </div>
+      <div id="payQr" class="qr" title="Scan with a Stellar wallet (SEP-0007)"></div>
+    </div>
+    <dl class="kv">
+      <dt>To</dt><dd id="payToName"></dd>
+      <dt>Address</dt><dd class="mono break" id="payTo"></dd>
+      <dt>Memo / invoice</dt><dd id="payMemo">—</dd>
+      <dt>Note</dt><dd id="payNote">—</dd>
+      <dt>Network fee (live)</dt><dd id="payFee">checking Horizon…</dd>
+      <dt>Settlement</dt><dd>~5 seconds, final</dd>
+    </dl>
+
+    <div id="payStatus" class="status waiting">
+      <span class="dot"></span><span id="payStatusText">Waiting for payment — watching Horizon live…</span>
+    </div>
+    <div id="receipt" class="receipt hidden"></div>
+
+    <h3>Pay this invoice</h3>
+    <div class="pay-options">
+      <div class="pay-option">
+        <h4>1 · Demo payer (zero setup)</h4>
+        <p>Generates a throwaway testnet account in your browser, funds it via Friendbot, and pays this invoice. The key never leaves this page.</p>
+        <button class="btn primary" id="demoPayBtn" type="button">Pay with demo account</button>
+        <p class="hint" id="demoPayHint"></p>
+      </div>
+      <div class="pay-option">
+        <h4>2 · Freighter wallet</h4>
+        <p id="freighterHint">Checking for the Freighter extension…</p>
+        <button class="btn" id="freighterPayBtn" type="button" disabled>Pay with Freighter</button>
+      </div>
+      <div class="pay-option">
+        <h4>3 · Any Stellar wallet</h4>
+        <p>Scan the QR code, or open this SEP-0007 payment URI in a Stellar wallet set to <strong>testnet</strong>:</p>
+        <div class="copyrow">
+          <input id="sep7Uri" readonly class="mono">
+          <button class="btn small" data-copy="sep7Uri" type="button">Copy</button>
+        </div>
+        <p class="hint">Manual payment: send exactly <strong id="manualAmount"></strong> to the address above with the memo shown. This page detects it automatically.</p>
+      </div>
+    </div>
+    <p class="hint"><a href="./">← Create your own payment link</a></p>
+  </section>
+
+  <!-- ============ CREATE VIEW ============ -->
+  <section id="create" class="card">
+    <h2>Create a payment link</h2>
+    <form id="createForm" novalidate>
+      <label>Your Stellar address (recipient)
+        <input id="fTo" class="mono" placeholder="G..." autocomplete="off" spellcheck="false" required>
+      </label>
+      <div class="row">
+        <label>Amount
+          <input id="fAmount" inputmode="decimal" placeholder="25" required>
+        </label>
+        <label>Asset
+          <select id="fAsset">
+            <option value="XLM" selected>XLM (native)</option>
+            <option value="USDC">USDC (Circle, testnet)</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" id="usdcHint">USDC needs a trustline on both accounts; on testnet the payer can get test USDC from the
+        <a href="https://faucet.circle.com" target="_blank" rel="noopener">Circle faucet</a>. XLM works with zero setup.</p>
+      <div class="row">
+        <label>Memo / invoice no. <span class="hint" id="memoCount">0/28 bytes</span>
+          <input id="fMemo" placeholder="INV-2026-001" maxlength="64">
+        </label>
+        <label>Your name (shown to payer)
+          <input id="fName" placeholder="Sari — illustrator, Bandung">
+        </label>
+      </div>
+      <label>Note for the client
+        <input id="fNote" placeholder="Logo design, final payment">
+      </label>
+      <p class="error" id="formError"></p>
+      <button class="btn primary" type="submit">Generate link</button>
+      <button class="btn ghost" id="fillDemoBtn" type="button">Fill with demo recipient</button>
+    </form>
+
+    <div id="linkResult" class="hidden">
+      <h3>Your payment link</h3>
+      <div class="link-result">
+        <div id="linkQr" class="qr"></div>
+        <div class="link-fields">
+          <label>Share this URL
+            <div class="copyrow"><input id="outUrl" readonly><button class="btn small" data-copy="outUrl" type="button">Copy</button></div>
+          </label>
+          <label>SEP-0007 URI (for Stellar wallets)
+            <div class="copyrow"><input id="outSep7" readonly class="mono"><button class="btn small" data-copy="outSep7" type="button">Copy</button></div>
+          </label>
+          <a class="btn" id="openPayLink" href="#" target="_blank" rel="noopener">Open the payer page →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CORRIDOR COMPARISON ============ -->
+  <section class="card">
+    <h2>Why not Wise or Western Union?</h2>
+    <p>Indonesia received <strong>$16.0 billion</strong> in personal remittances in 2024 — 13th highest in the world
+    (World Bank, World Development Indicators). Freelance income rides the same rails. Here is what receiving money
+    from the US typically costs, versus Stellar:</p>
+    <table class="compare">
+      <thead><tr><th></th><th>Receive $100</th><th>Receive $500</th><th>Time</th></tr></thead>
+      <tbody>
+        <tr class="hl">
+          <td><strong>Stellar (this page)</strong></td>
+          <td id="stellarFee100">live fee…</td>
+          <td id="stellarFee500">live fee…</td>
+          <td>~5 seconds</td>
+        </tr>
+        <tr>
+          <td>Wise (US → ID bank)</td>
+          <td>≈ $1–2 fee</td>
+          <td>≈ $3.50–3.80 fee</td>
+          <td>1–2 business days</td>
+        </tr>
+        <tr>
+          <td>Western Union</td>
+          <td colspan="2">Cost mostly hidden in the exchange rate; all-in typically 1–5% depending on payment/delivery method</td>
+          <td>Minutes–days</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="hint">Stellar fee is computed live from Horizon <code>/fee_stats</code> on this page (testnet; mainnet base fee is the same 100 stroops).
+    Wise figures: December 2026 US→Indonesia quotes — $3.47–$3.76 total cost on $500 (transferfees.io, RemitCheap, checked 12 Dec 2026); Wise cannot hold USD balances for Indonesian residents, so the client must send directly to a rupiah account.
+    Western Union: 12 Dec 2026 $500 bank-deposit quote delivered ≈ IDR 30,000 less than Wise via rate margin (RemitCheap); cash-pickup all-in costs are typically higher.
+    On-ramp/off-ramp to rupiah still costs something in the real world — KirimLink removes the transfer leg, not the exchange leg.</p>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Freelancer</strong> creates a link: address, amount, asset, invoice memo. No account, no backend — the invoice lives in the URL.</li>
+      <li><strong>Client</strong> opens the link, scans the QR (SEP-0007), or pays with Freighter. The demo payer shows the full flow with zero setup.</li>
+      <li><strong>Verification</strong> polls Horizon for a payment matching amount + asset + memo and renders a receipt with the tx hash, ledger and explorer link.</li>
+    </ol>
+    <p class="hint">Testnet only for this hackathon build. No secrets are stored anywhere; the demo payer key exists only in page memory.
+    Source: <a href="https://github.com/Fmaulana9/kirimlink" target="_blank" rel="noopener">github.com/Fmaulana9/kirimlink</a> · Stellar Hacks: Full Orbit entry.</p>
+  </section>
+</main>
+
+<footer>KirimLink — <em>kirim</em> = “send” in Indonesian. MIT licensed.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/dist/stellar-sdk.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stellar/freighter-api@6.0.1/build/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
